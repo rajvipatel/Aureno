@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout - Aureno</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="/css/styles.css" rel="stylesheet">
+    <script th:src="${clientLibrary}"
+            th:integrity="${clientLibraryIntegrity}"
+            crossorigin="anonymous"></script>
+</head>
+<body class="min-h-screen bg-gray-50 py-12">
+<div class="container mx-auto px-4 max-w-3xl">
+    <a href="/" class="flex items-center text-gray-600 hover:text-gray-800 mb-8">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clip-rule="evenodd" />
+        </svg>
+        Back to Cart
+    </a>
+    <form id="checkout-form" class="space-y-6">
+        <div class="bg-white rounded-lg shadow-lg p-6">
+            <h2 class="text-2xl font-bold mb-6">Order Summary</h2>
+            <div id="order-items" class="divide-y divide-gray-200"></div>
+            <div class="border-t border-gray-200 mt-6 pt-6">
+                <div class="flex justify-between text-xl font-bold">
+                    <p>Total</p>
+                    <p id="order-total">$0.00</p>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+<div class="container mx-auto px-4 max-w-3xl mt-8" role="main">
+    <div id="capture-context-display-container"></div>
+    <div id="rightPanelContainer" class="bg-white rounded-lg shadow-lg p-6 mt-6">
+        <div class="panel">
+            <div id="buttonPaymentListContainer" class="flex flex-col space-y-4">
+                <button type="button" id="checkoutEmbedded" class="btn-primary bg-blue-500 text-white py-2 px-4 rounded disabled:opacity-50" disabled="disabled">
+                    Loading...
+                </button>
+                <button type="button" id="checkoutSidebar" class="btn-primary bg-blue-500 text-white py-2 px-4 rounded disabled:opacity-50" disabled="disabled">
+                    Loading...
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<input type="hidden" id="jwt" th:value="${jwt}">
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+        const orderItems = document.getElementById('order-items');
+        const orderTotal = document.getElementById('order-total');
+
+        const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+        orderTotal.textContent = `$${total.toFixed(2)}`;
+
+        orderItems.innerHTML = cart.map(item => `
+                <div class="py-4 flex justify-between">
+                    <div class="flex items-center">
+                        <img src="${item.imageUrl}" alt="${item.name}" class="h-16 w-16 object-cover rounded">
+                        <div class="ml-4">
+                            <h3 class="font-medium">${item.name}</h3>
+                            <p class="text-gray-500">Quantity: ${item.quantity}</p>
+                        </div>
+                    </div>
+                    <p class="font-medium">$${(item.price * item.quantity).toFixed(2)}</p>
+                </div>
+            `).join('');
+    });
+
+    document.getElementById('checkout-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        window.location.href = '/transaction-success';
+    });
+</script>
+
+<script>
+    var showArgs = {
+        containers: {
+            paymentSelection: "#buttonPaymentListContainer"
+        }
+    };
+    var jwt = document.getElementById("jwt").value;
+    console.log(jwt);
+    Accept(jwt).then(function(accept) {
+        return accept.unifiedPayments(true);
+    })
+        .then(function(up) {
+            return up.show(showArgs);
+        })
+        .then(function(tt) {
+            // If we reach this point, it means the transient token has been successfully received
+            console.log('Transient token received:', tt);
+
+            // Redirect to the success page with the transient token as a query parameter
+            window.location.href = "/transaction-success?tt=" + encodeURIComponent(tt);
+        })
+        .catch(function(error) {
+            console.error('Error during payment processing:', error);
+            alert('There was an error processing your payment. Please try again.');
+        });
+</script>
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // Fetch cart items from localStorage just for display (optional)
+        const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+        const orderItems = document.getElementById('order-items');
+        const orderTotal = document.getElementById('order-total');
+        orderItems.innerHTML = cart.map(item => `
+        <div class="py-4 flex justify-between">
+            <div class="flex items-center">
+                <img src="${item.imageUrl}" alt="${item.name}" class="h-16 w-16 object-cover rounded">
+                <div class="ml-4">
+                    <h3 class="font-medium">${item.name}</h3>
+                    <p class="text-gray-500">Quantity: ${item.quantity}</p>
+                </div>
+            </div>
+            <p class="font-medium">$${(item.price * item.quantity).toFixed(2)}</p>
+        </div>
+    `).join('');
+
+        // Calculate total from the cart and display it
+        const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+        if(orderTotal) orderTotal.textContent = `$${total.toFixed(2)}`;
+    });
+
+    document.querySelector('#next-step').addEventListener('click', function(e) {
+        e.preventDefault();
+        const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+        const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+        fetch('/set-total', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ totalAmount: total.toFixed(2) })
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    window.location.href = '/checkout'; // <--- FIXED REDIRECT
+                } else {
+                    alert('Error proceeding to payment');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error proceeding to payment');
+            });
+    });
+</script>
+
+</body>
+</html>
